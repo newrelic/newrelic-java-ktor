@@ -59,7 +59,9 @@ public class HttpStatement_Instrumentation {
 
     @Trace
     public <T> Object execute(Function2<? super HttpResponse, ? super Continuation<? super T>, ? extends T> function2, Continuation<? super T> continuation) {
-        if(needsTracking) {
+        // On a state machine resume, function2 is null and the continuation is HttpStatement's own.
+        // Only wrap on the first call, otherwise the call restarts (see KtorClientUtils.isStateMachineResume).
+        if (needsTracking && function2 != null) {
             if (!(function2 instanceof NRFunction2Wrapper)) {
                 function2 = new NRFunction2Wrapper<>(function2);
             }
