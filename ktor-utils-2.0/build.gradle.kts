@@ -27,7 +27,8 @@ tasks.jar {
 }
 
 verifyInstrumentation {
-    passesOnly("io.ktor:ktor-utils:[2.0.0,)")
+    passesOnly("io.ktor:ktor-utils:[2.0.0,3.0.0)")
+    exclude("io.ktor:ktor-utils:[0,2.0.0)")
     excludeRegex(".*rc.*")
     excludeRegex(".*beta.*")
 }

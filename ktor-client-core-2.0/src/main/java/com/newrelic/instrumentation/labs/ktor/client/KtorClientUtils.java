@@ -1,13 +1,6 @@
 package com.newrelic.instrumentation.labs.ktor.client;
 
-import com.newrelic.agent.bridge.AgentBridge;
-import com.newrelic.agent.bridge.ExitTracer;
-import com.newrelic.agent.tracers.ClassMethodSignature;
-import com.newrelic.agent.tracers.ClassMethodSignatures;
-import com.newrelic.agent.tracers.DefaultTracer;
-import com.newrelic.agent.tracers.TracerFlags;
 import com.newrelic.api.agent.HttpParameters;
-import io.ktor.client.HttpClient_Instrumentation;
 import kotlin.coroutines.Continuation;
 
 import java.util.HashSet;
@@ -16,8 +9,7 @@ import java.util.Set;
 public class KtorClientUtils {
 
     private static final Set<String> LEAF_CLIENTS = new HashSet<>();
-    private static final String METRIC_PREFIX = "Custom/Ktor/Client/HttpClient";
-    private static final String METRIC_PREFIX2 = "Custom/Ktor/Client/HttpStatement/";
+    private static final String HTTP_STATEMENT_INNER_PREFIX = "io.ktor.client.statement.HttpStatement$";
 
     static {
         LEAF_CLIENTS.add("CIOEngine");
@@ -29,24 +21,21 @@ public class KtorClientUtils {
     }
 
     public static <T> NRContinuationWrapper<T> getContinuationWrapper(Continuation<T> continuation, HttpParameters httpParameters) {
-        if(continuation instanceof NRContinuationWrapper) {
+        if (continuation == null || continuation instanceof NRContinuationWrapper || isStateMachineResume(continuation)) {
             return null;
         }
         return new NRContinuationWrapper<>(continuation, httpParameters);
     }
 
-    public static ExitTracer getExitTracer(HttpClient_Instrumentation httpStatement) {
-        String methodName = "execute$ktor_client_core";
-        String methodDesc = "(Lio.ktor.client.request.HttpRequestBuilder;,Lkotlin.coroutines.Continuation;)Ljava.lang.Object;";
-        ClassMethodSignature signature = new ClassMethodSignature("io.ktor.client.HttpClient",methodName,methodDesc);
-        int index = ClassMethodSignatures.get().getIndex(signature);
-        if(index == -1) {
-            index = ClassMethodSignatures.get().add(signature);
-        }
-        String metricName = METRIC_PREFIX + methodName;
-        int flags = DefaultTracer.DEFAULT_TRACER_FLAGS + TracerFlags.LEAF;
-        return AgentBridge.instrumentation.createTracer(httpStatement,index,metricName, flags);
-
+    /*
+     * Kotlin compiles a suspend function into a state machine. When it resumes, it calls the
+     * same method again and passes its own continuation (e.g. HttpStatement$execute$1).
+     * The method checks that class to know it is a resume. If we wrap it, the check fails,
+     * the method starts again from the top and sends a new request (endless loop).
+     */
+    public static boolean isStateMachineResume(Continuation<?> continuation) {
+        return continuation.getClass().getName().startsWith(HTTP_STATEMENT_INNER_PREFIX);
     }
+
 
 }
